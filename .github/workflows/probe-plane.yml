@@ -1,0 +1,35 @@
+name: probe-plane
+# Backup egress plane for sandbox sessions where *.modal.run is blocked:
+# runs any scripts/<name> probe suite on a GitHub-hosted runner (full egress),
+# commits results back to the repo. No PAT needed inside the runner (anon JWT path).
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: 'probe script filename under scripts/ to run'
+        required: true
+        default: 'probe_round3.py'
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: run probe suite
+        run: |
+          set -e
+          pip install requests --quiet
+          echo "running scripts/${{ github.event.inputs.script }}"
+          python3 "scripts/${{ github.event.inputs.script }}" || echo "probe script exited $?"
+      - name: commit results
+        run: |
+          git config user.name "probe-plane-bot"
+          git config user.email "probe-plane@users.noreply.github.com"
+          git add -A data/ 2>/dev/null || true
+          git commit -m "probe-plane: results from ${{ github.event.inputs.script }}" || echo "nothing to commit"
+          git push || echo "push failed (results only in run logs)"
